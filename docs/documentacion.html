@@ -960,7 +960,7 @@ erDiagram
         <li><b>Últimos 3 días.</b> Por cada fuente activa vuelve a leer los tres días anteriores a hoy, por si recepción corrigió algo, y los pisa con lo nuevo: resumen del día, rentas por tarifa y cada renta.</li>
         <li><b>Historial por tramos.</b> Después rellena hacia atrás hasta <code>PICASSO_KAIROS_HISTORIAL_POR_NOCHE</code> días por noche (150). La primera vez pregunta a la gráfica de ventas qué días tuvieron rentas, para no pedir años vacíos día por día. Antes de <code>PICASSO_KAIROS_DETALLE_DESDE</code> guarda solo el resumen.</li>
         <li><b>Un motel no detiene a los demás.</b> Si un Kairos no responde, el error queda en su fuente (<code>ultimo_error</code>) y se reintenta la noche siguiente. Entre petición y petición hay una pausa para no cargar el internet del motel.</li>
-        <li><b>A mano.</b> Administración y propietarios pueden pedir «Volver a leer ayer» desde la pantalla (<code>POST /finanzas/importar</code>, hasta 120 días). En el servidor, <code>scripts/kairos_ahora.py</code> hace lo mismo que la tarea nocturna sin esperar.</li>
+        <li><b>A mano.</b> Administración y propietarios tienen un botón «Actualizar» en cada sucursal de la tabla de ingresos: lee de su Kairos el periodo que se está viendo, hasta hoy y como máximo 120 días. Mientras el worker trabaja la fila dice «Leyendo…»; la pantalla consulta <code>/finanzas/fuentes</code> cada 3 segundos y al terminar avisa si leyó o por qué no pudo. También está «Volver a leer ayer» para todas a la vez (<code>POST /finanzas/importar</code>, hasta 120 días). En el servidor, <code>scripts/kairos_ahora.py</code> hace lo mismo que la tarea nocturna sin esperar.</li>
       </ol>
       <div class="nota"><p><b>Si Kairos cambia su pantalla</b>, lo que se rompe está en <code>services/kairos_html.py</code>, que solo interpreta el HTML y tiene pruebas con ejemplos (<code>tests/test_kairos.py</code>). Las direcciones de cada Kairos viven en <code>fuentes_kairos</code> y se cambian con <code>PATCH /finanzas/fuentes/{id}</code>.</p></div>
 
@@ -1202,7 +1202,7 @@ erDiagram
         <tr><td>Alta o baja de un cuarto</td><td>Ajustes → Cuartos: número, amenidades y botón Baja/Activar. Lo revisado se conserva.</td></tr>
         <tr><td>Equipo de un cuarto</td><td>Ajustes → Cuartos → Equipo. Entra a la siguiente revisión de ese cuarto.</td></tr>
         <tr><td>Reglas de una sucursal</td><td>Ajustes → Cuartos, arriba: frecuencia del gerente, cómo contar a la ama y tipo de checklist.</td></tr>
-        <tr><td>Volver a leer ingresos</td><td>Finanzas → Ingresos → «Volver a leer ayer de Kairos». Encola la lectura; se ve al terminar.</td></tr>
+        <tr><td>Volver a leer ingresos</td><td>Finanzas → Ingresos → «Actualizar» en la fila de la sucursal (el periodo que se está viendo) o «Volver a leer ayer de Kairos» (todas). Encola la lectura; la fila dice «Leyendo…» y al terminar sale un aviso.</td></tr>
         <tr><td>Pasar gastos a contabilidad</td><td>Finanzas → Gastos → «Exportar a contabilidad» (Excel) y «XML de facturas» (ZIP).</td></tr>
       </table></div>
       <h3>En el servidor</h3>

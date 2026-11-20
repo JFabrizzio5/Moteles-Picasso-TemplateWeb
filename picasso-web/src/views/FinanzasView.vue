@@ -188,6 +188,54 @@ async function releer() {
   }
 }
 
+// «Actualizar» de una sucursal: pide a Kairos el periodo que se está viendo (hasta
+// hoy, máximo 120 días) y espera a que el worker termine. Se sabe que terminó
+// cuando la fuente trae un `ultimo_ok` o un error posteriores al pedido.
+const leyendo = ref({})
+const ESPERA_MAX = 4 * 60 * 1000
+const pausa = (ms) => new Promise((r) => setTimeout(r, ms))
+function rangoParaLeer() {
+  const hoy = hoyISO()
+  const hasta = rango.value[1] > hoy ? hoy : rango.value[1]
+  const tope = new Date(`${hasta}T12:00:00`)
+  tope.setDate(tope.getDate() - 119)
+  const desde = rango.value[0] < iso(tope) ? iso(tope) : rango.value[0]
+  return desde <= hasta ? [desde, hasta] : [hasta, hasta]
+}
+async function actualizar(s) {
+  if (leyendo.value[s.clave]) return
+  leyendo.value = { ...leyendo.value, [s.clave]: true }
+  const nombre = corto(s.nombre)
+  const [desde, hasta] = rangoParaLeer()
+  try {
+    const { pedido_en } = await finanzas.importar({ desde, hasta, sucursal_clave: s.clave, detalle: true })
+    const t0 = new Date(pedido_en).getTime()
+    const despues = (v) => Boolean(v) && new Date(v).getTime() >= t0
+    const limite = Date.now() + ESPERA_MAX
+    while (Date.now() < limite) {
+      await pausa(3000)
+      const f = (await finanzas.fuentes()).find((x) => x.sucursal_clave === s.clave)
+      if (!f) throw new Error(`${nombre} no tiene Kairos configurado.`)
+      if (f.ultimo_error && despues(f.ultima_corrida)) {
+        avisos.error(`${nombre}: no se pudo leer Kairos. ${f.ultimo_error}`)
+        return
+      }
+      if (despues(f.ultimo_ok)) {
+        avisos.success(`Kairos de ${nombre} leído (${dia(desde)} a ${dia(hasta)}).`)
+        return
+      }
+    }
+    avisos.info(`${nombre} sigue leyéndose; los datos aparecen al terminar.`)
+  } catch (e) {
+    avisos.error(mensajeError(e))
+  } finally {
+    const resto = { ...leyendo.value }
+    delete resto[s.clave]
+    leyendo.value = resto
+    cargar()
+  }
+}
+
 function guardado() {
   hoja.value = null
   cargar()
@@ -317,7 +365,7 @@ const sinDatos = computed(() =>
       </div>
 
       <section v-if="resumen.sucursales.length > 1" class="tarjeta mt-4 overflow-x-auto">
-        <table class="tabla-fin w-full min-w-[720px]">
+        <table class="tabla-fin w-full min-w-[820px]">
           <thead>
             <tr><th class="izq">Sucursal</th><th>Rentas</th><th>Cuartos</th><th>Room service</th><th>Extras</th><th>Ingresos</th><th>Gastos</th><th>Utilidad</th><th class="izq">Kairos</th></tr>
           </thead>
@@ -332,15 +380,39 @@ const sinDatos = computed(() =>
               <td class="text-[var(--vino-texto)]">{{ pesos(s.gastos, true) }}</td>
               <td class="font-semibold">{{ pesos(s.utilidad, true) }}</td>
               <td class="izq text-[12px]">
-                <span v-if="s.ultimo_error" class="text-[var(--falla)]" :title="s.ultimo_error">● Sin leer</span>
-                <span v-else-if="s.ultimo_ok" class="text-[var(--bien)]">● {{ cuando(s.ultimo_ok) }}</span>
-                <span v-else class="text-[var(--texto-3)]">● Pendiente</span>
+                <div class="flex items-center justify-between gap-3">
+                  <span v-if="leyendo[s.clave]" class="text-[var(--texto-2)]">● Leyendo…</span>
+                  <span v-else-if="s.ultimo_error" class="text-[var(--falla)]" :title="s.ultimo_error">● Sin leer</span>
+                  <span v-else-if="s.ultimo_ok" class="text-[var(--bien)]">● {{ cuando(s.ultimo_ok) }}</span>
+                  <span v-else class="text-[var(--texto-3)]">● Pendiente</span>
+                  <button
+                    v-if="perfil.veTodas"
+                    class="boton boton-suave boton-chico !px-2.5 whitespace-nowrap"
+                    :disabled="leyendo[s.clave]"
+                    :aria-label="`Actualizar ${corto(s.nombre)} desde Kairos`"
+                    @click.stop="actualizar(s)"
+                  >
+                    <Icono :path="mdiRefresh" :size="16" :class="leyendo[s.clave] ? 'animate-spin' : ''" /> Actualizar
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
         </table>
       </section>
-      <p v-else-if="resumen.sucursales[0]?.ultimo_error" class="mt-3 text-[13px] text-[var(--falla)]">Kairos: {{ resumen.sucursales[0].ultimo_error }}</p>
+      <div v-else-if="resumen.sucursales[0]" class="mt-3 flex flex-wrap items-center gap-3 text-[13px]">
+        <span v-if="leyendo[resumen.sucursales[0].clave]" class="text-[var(--texto-2)]">Kairos: leyendo…</span>
+        <span v-else-if="resumen.sucursales[0].ultimo_error" class="text-[var(--falla)]">Kairos: {{ resumen.sucursales[0].ultimo_error }}</span>
+        <span v-else-if="resumen.sucursales[0].ultimo_ok" class="text-[var(--bien)]">Kairos leído {{ cuando(resumen.sucursales[0].ultimo_ok) }}</span>
+        <button
+          v-if="perfil.veTodas"
+          class="boton boton-suave boton-chico"
+          :disabled="leyendo[resumen.sucursales[0].clave]"
+          @click="actualizar(resumen.sucursales[0])"
+        >
+          <Icono :path="mdiRefresh" :size="16" :class="leyendo[resumen.sucursales[0].clave] ? 'animate-spin' : ''" /> Actualizar
+        </button>
+      </div>
 
       <div class="mt-4 grid gap-4 lg:grid-cols-[1fr_340px]">
         <section class="tarjeta p-5">

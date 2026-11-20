@@ -137,6 +137,9 @@ class ImportadorKairos:
         resultado = ResultadoImportacion(fuente.sucursal_clave)
         sucursal = self.sucursales.get(fuente.sucursal_clave)
         fuente.ultima_corrida = ahora()
+        # El error de la vuelta anterior ya no aplica: quien espera esta lectura ve
+        # «leyendo» hasta que haya un `ultimo_ok` nuevo o un error nuevo.
+        fuente.ultimo_error = None
         if sucursal is None:
             fuente.ultimo_error = f"No hay sucursal {fuente.sucursal_clave} en Picasso."
             resultado.errores.append(fuente.ultimo_error)

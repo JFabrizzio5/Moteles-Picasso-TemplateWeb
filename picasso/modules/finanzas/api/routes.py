@@ -224,6 +224,9 @@ async def actualizar_fuente(
 async def importar(
     payload: ImportarIngresos, request: Request, actor: Actor = Depends(get_actor)
 ) -> dict[str, str]:
+    """Lo lee el worker en unos segundos o minutos. `pedido_en` sirve para saber,
+    consultando `/finanzas/fuentes`, cuándo terminó: `ultimo_ok` o (`ultimo_error`
+    con `ultima_corrida`) posteriores a esa hora."""
     exigir_quien_ve_todas(actor)
     rango(payload.desde, payload.hasta, max_dias=120)
     if payload.hasta >= hoy() + timedelta(days=1):
@@ -240,7 +243,7 @@ async def importar(
             },
         )
     )
-    return {"trabajo": job_id}
+    return {"trabajo": job_id, "pedido_en": ahora().isoformat()}
 
 
 # -- gastos -----------------------------------------------------------------------

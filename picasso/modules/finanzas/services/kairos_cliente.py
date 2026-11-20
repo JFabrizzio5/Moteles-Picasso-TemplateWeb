@@ -44,7 +44,8 @@ def credenciales() -> tuple[str, str]:
     usuario = os.environ.get(VAR_USUARIO, "")
     clave = os.environ.get(VAR_CLAVE, "")
     if not usuario or not clave:
-        raise KairosError(f"Faltan {VAR_USUARIO} y {VAR_CLAVE} en el entorno del servidor.")
+        # Lo lee administración en la pantalla; las variables son VAR_USUARIO y VAR_CLAVE.
+        raise KairosError("Falta configurar en el servidor el usuario y la contraseña de Kairos.")
     return usuario, clave
 
 
