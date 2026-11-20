@@ -11,6 +11,9 @@ todo (listas, sumas, auditoría, PDF, exportes) pero queda en la base con quién
 eliminó y cuándo, y se puede restaurar. La condición de «lo que cuenta» vive en
 `repositories.CUENTA`. Kairos también da el tipo de cada cuarto (por la tarifa con
 que se rentó); `tasks.importar_cuartos` lo pasa al módulo `sucursal`.
+Los moteles tienen IP dinámica: antes de leer, `services/kairos_directorio.py`
+toma la dirección vigente de cada Kairos de la página de ventas de los moteles
+(`PICASSO_KAIROS_DIRECTORIO_URL`, solo en el `.env`) y la guarda si responde.
 
 
 ## Fields

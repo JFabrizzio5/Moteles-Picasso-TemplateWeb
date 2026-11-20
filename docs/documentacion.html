@@ -956,6 +956,7 @@ erDiagram
       <ol class="pasos">
         <li><b>04:30 de CDMX.</b> El worker corre <code>finanzas.importar_noche</code> (programada en <code>tasks.py</code>).</li>
         <li><b>Credenciales.</b> Usuario y contraseña salen solo del entorno (<code>PICASSO_KAIROS_USUARIO</code>, <code>PICASSO_KAIROS_CLAVE</code>). Si faltan, anota el error en cada fuente y termina sin reintentar.</li>
+        <li><b>Dirección vigente.</b> Los moteles tienen IP dinámica: la de Toluca y la de Tláhuac cambiaron el 20 de noviembre. Antes de leer, el worker consulta la página de ventas de los moteles (<code>PICASSO_KAIROS_DIRECTORIO_URL</code>), que trae la dirección de cada Kairos en su botón «Visitar Sitio». Si un motel cambió y la dirección nueva responde, la guarda en su fuente; si no, se queda la que había (<code>services/kairos_directorio.py</code>).</li>
         <li><b>Últimos 3 días.</b> Por cada fuente activa vuelve a leer los tres días anteriores a hoy, por si recepción corrigió algo, y los pisa con lo nuevo: resumen del día, rentas por tarifa y cada renta.</li>
         <li><b>Historial por tramos.</b> Después rellena hacia atrás hasta <code>PICASSO_KAIROS_HISTORIAL_POR_NOCHE</code> días por noche (150). La primera vez pregunta a la gráfica de ventas qué días tuvieron rentas, para no pedir años vacíos día por día. Antes de <code>PICASSO_KAIROS_DETALLE_DESDE</code> guarda solo el resumen.</li>
         <li><b>Un motel no detiene a los demás.</b> Si un Kairos no responde, el error queda en su fuente (<code>ultimo_error</code>) y se reintenta la noche siguiente. Entre petición y petición hay una pausa para no cargar el internet del motel.</li>
@@ -1145,6 +1146,7 @@ erDiagram
         <tr><td><code>PICASSO_DOMINIO</code></td><td>compose (producción)</td><td>Dominio de la app; Caddy saca su certificado HTTPS</td></tr>
         <tr><td><code>COMPOSE_FILE</code></td><td>compose (producción)</td><td><code>docker-compose.yml:docker-compose.prod.yml</code>, para no escribir <code>-f</code> en cada comando</td></tr>
         <tr><td><code>PICASSO_KAIROS_USUARIO</code>, <code>PICASSO_KAIROS_CLAVE</code></td><td>API y worker</td><td>Cuenta de lectura de Kairos, la misma en los seis moteles. Solo en <code>picasso/.env</code>; sin ellas la tarea nocturna anota el error en cada fuente y no lee nada.</td></tr>
+        <tr><td><code>PICASSO_KAIROS_DIRECTORIO_URL</code></td><td>worker</td><td>Página de ventas de los moteles de donde sale la dirección vigente de cada Kairos. Solo en <code>picasso/.env</code>; sin ella se usan las direcciones guardadas en cada fuente.</td></tr>
         <tr><td><code>PICASSO_KAIROS_HISTORIAL_POR_NOCHE</code></td><td>worker</td><td>Días del historial que se traen por noche y por motel (150 si no se pone).</td></tr>
         <tr><td><code>PICASSO_KAIROS_DETALLE_DESDE</code></td><td>worker</td><td>Desde qué fecha el historial trae tarifas y cada renta; antes, solo el resumen del día (<code>2025-01-01</code> si no se pone).</td></tr>
         <tr><td><code>VITE_API_URL</code></td><td>front (al compilar)</td><td><code>/api</code> en producción</td></tr>

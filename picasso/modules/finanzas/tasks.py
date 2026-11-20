@@ -10,7 +10,8 @@
 
 Lo corre `jfast worker` (scheduler = true en jfast.toml). Un Kairos que no
 responde no detiene a los demás: queda anotado en su fuente y se reintenta la
-noche siguiente.
+noche siguiente. Antes de leer, cada fuente toma la dirección vigente de su motel
+(los moteles tienen IP dinámica; ver `services/kairos_directorio.py`).
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from .services import (
     KairosError,
     Sucursal,
     TipoCuarto,
+    actualizar_direcciones,
     ahora,
     credenciales,
     dias_entre,
@@ -60,6 +62,8 @@ async def _importador(session: TaskSession) -> tuple[FinanzasRepository, Importa
             fuente.ultima_corrida = ahora()
             fuente.ultimo_error = str(e)[:300]
         return None
+    await actualizar_direcciones(await repo.fuentes(solo_activas=True))
+    await session.commit()
     sucursales = {
         s.clave: Sucursal(s.id, s.clave, s.nombre)
         for s in await sucursal_publica.sucursales(session, tenant_id=None)

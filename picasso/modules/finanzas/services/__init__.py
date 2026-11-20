@@ -12,10 +12,12 @@ from .ingresos_service import (
     dias_entre,
 )
 from .kairos_cliente import ClienteKairos, KairosError, credenciales
+from .kairos_directorio import CambioDireccion, actualizar_direcciones, leer_directorio
 from .kairos_html import TipoCuarto, tipo_de_tarifa, tipo_mayoritario
 from .reporte_pdf import DatosReporte, construir_finanzas
 
 __all__ = [
+    "CambioDireccion",
     "ClienteKairos",
     "Comprobantes",
     "DatosReporte",
@@ -27,11 +29,13 @@ __all__ = [
     "ResultadoImportacion",
     "Sucursal",
     "TipoCuarto",
+    "actualizar_direcciones",
     "ahora",
     "construir_finanzas",
     "credenciales",
     "dias_entre",
     "hoy",
+    "leer_directorio",
     "tipo_de_tarifa",
     "tipo_mayoritario",
 ]
