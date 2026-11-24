@@ -1,6 +1,7 @@
 <script setup>
-// Finanzas dentro de Reportes: gráficas de ingresos y gastos (todas las
-// sucursales juntas, comparadas o una sola) y el PDF de todas o de cada una.
+// Finanzas dentro de Reportes: un reporte a la vez según el submenú (en el
+// tiempo, por sucursal, gastos por categoría o PDF). La sucursal es la de
+// «Estás viendo».
 import { computed, onMounted, ref, watch } from 'vue'
 
 import BotonPdf from '@/components/BotonPdf.vue'
@@ -14,9 +15,11 @@ import { usePerfilStore } from '@/stores/perfil.store.js'
 const props = defineProps({
   desde: { type: String, required: true },
   hasta: { type: String, required: true },
+  /** tiempo | sucursales | categorias | pdf */
+  ver: { type: String, default: 'tiempo' },
 })
 const perfil = usePerfilStore()
-const sucursal = ref('')
+const sucursal = computed(() => perfil.filtroSucursal)
 const cargando = ref(true)
 const error = ref('')
 const serie = ref(null)
@@ -55,56 +58,64 @@ const pdf = (sucursalId) => `/finanzas/reporte.pdf?desde=${props.desde}&hasta=${
 </script>
 
 <template>
-  <section class="mt-14">
-    <p class="etiqueta etiqueta-vino mb-2">Finanzas</p>
-    <h2 class="serif text-[40px] leading-none">Ingresos y <em>gastos.</em></h2>
-    <p class="mt-2 text-sm text-[var(--texto-2)]">Del {{ dia(desde) }} al {{ dia(hasta) }} · ingresos de Kairos, gastos registrados en Picasso.</p>
+  <section class="mt-5">
+    <p class="text-sm text-[var(--texto-2)]">Del {{ dia(desde) }} al {{ dia(hasta) }} · ingresos de Kairos, gastos registrados en Picasso.</p>
 
-    <div class="mt-4 flex flex-wrap items-end gap-3">
-      <label v-if="perfil.veTodas" class="text-[13px] font-semibold text-[var(--texto-2)]">
-        Graficar
-        <select v-model="sucursal" class="campo mt-1 min-w-[230px]">
-          <option value="">Todas las sucursales</option>
-          <option v-for="s in perfil.sucursales" :key="s.id" :value="s.id">{{ s.nombre }}</option>
-        </select>
-      </label>
-      <BotonPdf :ruta="pdf(sucursal)" :nombre="`Finanzas-${sucursal ? 'sucursal-' + sucursal : 'todas'}-${desde}-a-${hasta}.pdf`" :texto="sucursal ? 'PDF de esta sucursal' : 'PDF de todas las sucursales'" />
+    <div v-if="resumen" class="mt-3 grid grid-cols-3 gap-2 sm:max-w-xl" :class="cargando ? 'opacity-60' : ''">
+      <div class="tarjeta p-3 sm:p-4">
+        <p class="etiqueta !text-[11px]">Ingresos</p>
+        <p class="mt-1 text-[16px] font-bold text-[var(--bien)] sm:text-[19px]">{{ pesos(resumen.ingresos, true) }}</p>
+      </div>
+      <div class="tarjeta p-3 sm:p-4">
+        <p class="etiqueta !text-[11px]">Gastos</p>
+        <p class="mt-1 text-[16px] font-bold text-[var(--vino-texto)] sm:text-[19px]">{{ pesos(resumen.gastos, true) }}</p>
+      </div>
+      <div class="tarjeta p-3 sm:p-4">
+        <p class="etiqueta !text-[11px]">Utilidad</p>
+        <p class="mt-1 text-[16px] font-bold sm:text-[19px]">{{ pesos(resumen.utilidad, true) }}</p>
+      </div>
     </div>
 
     <Esqueleto v-if="cargando && !serie" tipo="graficas" />
     <p v-else-if="error" class="mt-4 text-sm text-[var(--falla)]">{{ error }}</p>
-    <div v-else-if="serie" class="mt-5 grid gap-4 lg:grid-cols-2" :class="cargando ? 'opacity-60' : ''">
-      <div class="tarjeta p-5 lg:col-span-2">
+    <div v-else-if="serie" class="mt-4 transition-opacity" :class="cargando ? 'opacity-60' : ''">
+      <div v-if="ver === 'tiempo'" class="tarjeta p-4 sm:p-5">
         <p class="etiqueta etiqueta-vino mb-3">En el tiempo</p>
         <GraficaSerie :puntos="serie.puntos" :agrupado="serie.agrupado" />
       </div>
-      <div v-if="porSucursal.length > 1" class="tarjeta p-5">
+
+      <div v-else-if="ver === 'sucursales'" class="tarjeta p-4 sm:p-5">
         <p class="etiqueta etiqueta-vino mb-3">Por sucursal</p>
         <GraficaBarras :filas="porSucursal" :series="[INGRESOS, GASTOS]" />
       </div>
-      <div class="tarjeta p-5" :class="porSucursal.length > 1 ? '' : 'lg:col-span-2'">
+
+      <div v-else-if="ver === 'categorias'" class="tarjeta p-4 sm:p-5">
         <p class="etiqueta etiqueta-vino mb-3">Gastos por categoría</p>
         <GraficaBarras v-if="porCategoria.length" :filas="porCategoria" :series="[GASTOS]" />
         <p v-else class="text-sm text-[var(--texto-3)]">Sin gastos en el periodo.</p>
       </div>
-    </div>
 
-    <!-- Un PDF por sucursal, para imprimir o mandar a cada gerente. -->
-    <div v-if="perfil.veTodas" class="tarjeta mt-4 p-5">
-      <p class="etiqueta etiqueta-vino mb-3">PDF por sucursal</p>
-      <div class="flex flex-wrap gap-2">
-        <BotonPdf :ruta="pdf('')" :nombre="`Finanzas-todas-${desde}-a-${hasta}.pdf`" texto="Todas" />
+      <!-- PDF: el de lo que se está viendo y, para quien ve todas, uno por sucursal. -->
+      <div v-else-if="ver === 'pdf'" class="tarjeta p-4 sm:p-5">
+        <p class="etiqueta etiqueta-vino mb-3">PDF del periodo</p>
         <BotonPdf
-          v-for="s in perfil.sucursales"
-          :key="s.id"
-          :ruta="pdf(s.id)"
-          :nombre="`Finanzas-${corto(s.nombre)}-${desde}-a-${hasta}.pdf`"
-          :texto="corto(s.nombre)"
+          :ruta="pdf(sucursal)"
+          :nombre="`Finanzas-${perfil.sucursalVista ? corto(perfil.sucursalVista.nombre) : 'todas'}-${desde}-a-${hasta}.pdf`"
+          :texto="perfil.sucursalVista ? `PDF de ${corto(perfil.sucursalVista.nombre)}` : perfil.veTodas ? 'PDF de todas las sucursales' : 'Descargar PDF'"
         />
+        <template v-if="perfil.veTodas">
+          <p class="mt-5 mb-2 text-[13px] font-semibold text-[var(--texto-2)]">Uno por sucursal, para imprimir o mandar a cada gerente</p>
+          <div class="flex flex-wrap gap-2">
+            <BotonPdf
+              v-for="s in perfil.sucursales"
+              :key="s.id"
+              :ruta="pdf(s.id)"
+              :nombre="`Finanzas-${corto(s.nombre)}-${desde}-a-${hasta}.pdf`"
+              :texto="corto(s.nombre)"
+            />
+          </div>
+        </template>
       </div>
-      <p v-if="resumen" class="mt-3 text-[12.5px] text-[var(--texto-3)]">
-        En el periodo: ingresos {{ pesos(resumen.ingresos, true) }} · gastos {{ pesos(resumen.gastos, true) }} · utilidad {{ pesos(resumen.utilidad, true) }}
-      </p>
     </div>
   </section>
 </template>

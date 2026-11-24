@@ -53,7 +53,7 @@ const PERIODOS = [
 const filtros = computed(() => ({
   estado: ruta.query.estado || 'abiertas',
   prioridad: PRIORIDAD[ruta.query.prioridad] ? ruta.query.prioridad : '',
-  sucursal: ruta.query.sucursal || '',
+  sucursal: perfil.filtroSucursal,
   dias: ruta.query.dias ?? '',
   // Con «Fechas específicas»: del día `desde` al día `hasta` (reportados en ese rango).
   desde: ruta.query.desde || hoyISO(6),
@@ -176,7 +176,7 @@ onActivated(() => {
 
 <template>
   <div class="contenedor pt-8">
-    <p class="etiqueta etiqueta-vino mb-3">Folios · {{ perfil.veTodas ? 'Seis sucursales' : corto(perfil.miSucursal?.nombre) }}</p>
+    <p class="etiqueta etiqueta-vino mb-3">Folios · {{ perfil.veTodas ? (perfil.sucursalVista ? corto(perfil.sucursalVista.nombre) : 'Todas las sucursales') : corto(perfil.miSucursal?.nombre) }}</p>
     <h1 class="titulo-pagina">Elegir un folio. <em>Ver su incidencia.</em></h1>
     <p class="subtitulo mt-3 max-w-2xl">Cada folio nace de una falla en el checklist y conserva su reporte, fotos, decisiones e historial.</p>
 
@@ -206,15 +206,11 @@ onActivated(() => {
           <span v-if="hayConteo" class="tabular-nums opacity-60">{{ cuantos(p.valor, estadosElegidos) }}</span>
         </button>
       </div>
-      <div class="grid gap-2 sm:grid-cols-3">
+      <div class="grid gap-2 sm:grid-cols-2">
         <div class="relative">
           <Icono :path="mdiMagnify" class="absolute top-1/2 left-4 -translate-y-1/2 text-[var(--texto-3)]" />
           <input v-model="buscar" class="campo pl-11" placeholder="Folio, problema o habitación" />
         </div>
-        <select v-if="perfil.veTodas" class="campo" :value="filtros.sucursal" @change="cambiar({ sucursal: $event.target.value || undefined })">
-          <option value="">Todas las sucursales</option>
-          <option v-for="s in perfil.sucursales" :key="s.id" :value="s.id">{{ s.nombre }}</option>
-        </select>
         <select class="campo" :value="filtros.dias" @change="cambiar({ dias: $event.target.value || undefined, desde: undefined, hasta: undefined })">
           <option v-for="p in PERIODOS" :key="p.valor" :value="p.valor">{{ p.texto }}</option>
         </select>

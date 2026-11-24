@@ -11,6 +11,9 @@ import Numero from '@/components/Numero.vue'
 import { useToast } from '@/composables/useToast.js'
 import { corto, cuando, fechaTexto, hora, hoyISO, mensajeError, PRIORIDAD_LISTA } from '@/lib/formato.js'
 import * as picasso from '@/services/picasso.js'
+import { usePerfilStore } from '@/stores/perfil.store.js'
+
+const perfil = usePerfilStore()
 
 const avisos = useToast()
 const FOTOS = ['/sucursales/lerma.jpg', '/sucursales/periferico.jpg', '/sucursales/circuito.jpg', '/sucursales/toluca.jpg', '/sucursales/churubusco.jpg', '/sucursales/vaqueritos.jpg']
@@ -33,7 +36,7 @@ const PERIODOS = [
 const abiertasPorPrioridad = ref(null)
 async function cargarPrioridades() {
   try {
-    const conteo = await picasso.conteoFolios()
+    const conteo = await picasso.conteoFolios({ sucursal_id: perfil.filtroSucursal || undefined })
     abiertasPorPrioridad.value = Object.fromEntries(
       PRIORIDAD_LISTA.map((p) => [
         p.valor,
@@ -57,9 +60,30 @@ async function cargar(opc) {
   }
 }
 watch(dias, cargar)
+watch(() => perfil.filtroSucursal, cargarPrioridades)
 onMounted(cargar)
 let primera = true
 onActivated(() => (primera ? (primera = false) : cargar({ silencioso: true })))
+
+// Con una sucursal elegida arriba, el panel habla solo de ella.
+const elegida = computed(() => perfil.sucursalVista)
+const vistas = computed(() => {
+  const todas = datos.value?.sucursales ?? []
+  return elegida.value ? todas.filter((s) => s.sucursal_id === elegida.value.id) : todas
+})
+const kpi = computed(() => {
+  const d = datos.value
+  if (!d) return null
+  const s = elegida.value ? vistas.value[0] : null
+  if (!s) return { completas: d.completas, exigibles: d.exigibles, abiertas: d.abiertas, bloqueados: d.bloqueados }
+  return {
+    completas: s.gerente_completas + s.ama_completas,
+    exigibles: s.gerente_exigibles + s.ama_exigibles,
+    abiertas: s.abiertas,
+    bloqueados: s.no_rentar,
+  }
+})
+const fotoElegida = computed(() => (elegida.value ? (vistas.value[0]?.foto ?? elegida.value.foto ?? null) : null))
 
 const totales = computed(() => {
   const s = datos.value?.sucursales ?? []
@@ -69,15 +93,16 @@ const totales = computed(() => {
     ama: [suma('ama_completas'), suma('ama_exigibles')],
   }
 })
-const pendientes = computed(() => (datos.value ? datos.value.exigibles - datos.value.completas : 0))
+const pendientes = computed(() => (kpi.value ? kpi.value.exigibles - kpi.value.completas : 0))
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0)
 </script>
 
 <template>
   <div>
     <section class="relative overflow-hidden bg-black text-[#f5f7fa]">
+      <img v-if="fotoElegida" :src="fotoElegida" alt="" class="foto-cubierta absolute inset-0 opacity-60" />
       <img
-        v-for="(f, i) in FOTOS"
+        v-for="(f, i) in fotoElegida ? [] : FOTOS"
         :key="f"
         :src="f"
         alt=""
@@ -86,8 +111,11 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0)
       />
       <div class="velo absolute inset-0" />
       <div class="contenedor relative pt-14 pb-10 md:pt-24 md:pb-16">
-        <p class="etiqueta mb-4 !text-[#f5f7fa]/60">Propietarios</p>
-        <h1 class="serif text-[50px] leading-[0.95] md:text-[88px]">
+        <p class="etiqueta mb-4 !text-[#f5f7fa]/60">{{ elegida ? 'Sucursal' : 'Propietarios' }}</p>
+        <h1 v-if="elegida" class="serif text-[50px] leading-[0.95] md:text-[88px]">
+          Picasso {{ corto(elegida.nombre) }},<br /><em class="text-[#fe7877]">de un vistazo.</em>
+        </h1>
+        <h1 v-else class="serif text-[50px] leading-[0.95] md:text-[88px]">
           Seis sucursales,<br /><em class="text-[#fe7877]">en una sola vista.</em>
         </h1>
         <p v-if="datos" class="etiqueta mt-6 !text-[#f5f7fa]/55">
@@ -111,13 +139,13 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0)
     <div v-else-if="datos" class="contenedor pt-8" :class="cargando ? 'opacity-60' : ''">
       <div class="escalonado grid gap-3 sm:grid-cols-3">
         <div class="tarjeta tarjeta-viva p-5" style="--i: 0">
-          <p class="serif text-[52px] leading-none text-[var(--vino-texto)]"><Numero :valor="datos.completas" /> <span class="text-[var(--texto-3)]">/ <Numero :valor="datos.exigibles" /></span></p>
+          <p class="serif text-[52px] leading-none text-[var(--vino-texto)]"><Numero :valor="kpi.completas" /> <span class="text-[var(--texto-3)]">/ <Numero :valor="kpi.exigibles" /></span></p>
           <p class="mt-2 font-bold">Revisiones completas</p>
           <p class="mt-1 text-[13px] text-[var(--texto-3)]">Gerente + ama de llaves · faltan {{ pendientes }}</p>
         </div>
         <div class="tarjeta tarjeta-viva p-5" style="--i: 1">
           <RouterLink to="/folios?estado=abiertas" class="block">
-            <p class="serif text-[52px] leading-none text-[var(--vino-texto)]"><Numero :valor="datos.abiertas" /></p>
+            <p class="serif text-[52px] leading-none text-[var(--vino-texto)]"><Numero :valor="kpi.abiertas" /></p>
             <p class="mt-2 font-bold">Incidencias abiertas</p>
           </RouterLink>
           <p v-if="!abiertasPorPrioridad" class="mt-1 text-[13px] text-[var(--texto-3)]">Incluye casos en atención</p>
@@ -134,7 +162,7 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0)
           </div>
         </div>
         <div class="tarjeta tarjeta-viva p-5" style="--i: 2">
-          <p class="serif text-[52px] leading-none text-[var(--vino-texto)]"><Numero :valor="datos.bloqueados" /></p>
+          <p class="serif text-[52px] leading-none text-[var(--vino-texto)]"><Numero :valor="kpi.bloqueados" /></p>
           <p class="mt-2 font-bold">Cuartos bloqueados</p>
           <p class="mt-1 text-[13px] text-[var(--texto-3)]">Decisión vigente: no puede rentarse</p>
         </div>
@@ -142,8 +170,8 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0)
 
       <div class="mt-12 mb-5 flex items-end justify-between gap-4">
         <div>
-          <p class="etiqueta etiqueta-vino mb-2">Resumen por sucursal</p>
-          <h2 class="serif text-[40px] leading-none md:text-[56px]">Cada casa, <em>su avance.</em></h2>
+          <p class="etiqueta etiqueta-vino mb-2">{{ elegida ? 'Su avance' : 'Resumen por sucursal' }}</p>
+          <h2 class="serif text-[40px] leading-none md:text-[56px]"><template v-if="elegida">{{ corto(elegida.nombre) }}, <em>hoy.</em></template><template v-else>Cada casa, <em>su avance.</em></template></h2>
         </div>
         <div class="flex items-center gap-2">
           <BotonPdf :ruta="`/reportes/grupo.pdf?desde=${hoyISO(dias)}&hasta=${hoyISO()}`" :nombre="`Reporte-Picasso-${hoyISO(dias)}-a-${hoyISO()}.pdf`" texto="PDF" />
@@ -153,7 +181,7 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0)
 
       <div class="escalonado grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <RouterLink
-          v-for="(s, i) in datos.sucursales"
+          v-for="(s, i) in vistas"
           :key="s.sucursal_id"
           :to="`/folios?estado=abiertas&sucursal=${s.sucursal_id}`"
           class="group tarjeta tarjeta-viva overflow-hidden"
@@ -202,14 +230,14 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(s, i) in datos.sucursales" :key="s.sucursal_id" :class="i % 2 ? '' : 'bg-[var(--superficie-2)]'">
+            <tr v-for="(s, i) in vistas" :key="s.sucursal_id" class="cursor-pointer hover:bg-[var(--superficie-3)]" :class="i % 2 ? '' : 'bg-[var(--superficie-2)]'" @click="perfil.elegir(s.sucursal_id)">
               <td class="px-5 py-3.5">{{ s.nombre }}</td>
               <td class="px-5 py-3.5">{{ s.gerente_completas }} / {{ s.gerente_exigibles }}</td>
               <td class="px-5 py-3.5">{{ s.ama_completas }} / {{ s.ama_exigibles }}</td>
               <td class="px-5 py-3.5">{{ s.abiertas }}</td>
               <td class="px-5 py-3.5">{{ s.no_rentar }}</td>
             </tr>
-            <tr class="divisor font-bold">
+            <tr v-if="!elegida" class="divisor font-bold">
               <td class="px-5 py-3.5">TOTAL</td>
               <td class="px-5 py-3.5">{{ totales.gerente[0] }} / {{ totales.gerente[1] }}</td>
               <td class="px-5 py-3.5">{{ totales.ama[0] }} / {{ totales.ama[1] }}</td>

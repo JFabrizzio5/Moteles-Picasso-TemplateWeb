@@ -3,7 +3,18 @@
 // aquí, cosa por cosa), y la auditoría para la contadora.
 import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { mdiDeleteOutline, mdiDownload, mdiFileExcelOutline, mdiMagnify, mdiPlus, mdiRefresh, mdiRestore } from '@mdi/js'
+import {
+  mdiCashMinus,
+  mdiCashPlus,
+  mdiClipboardSearchOutline,
+  mdiDeleteOutline,
+  mdiDownload,
+  mdiFileExcelOutline,
+  mdiMagnify,
+  mdiPlus,
+  mdiRefresh,
+  mdiRestore,
+} from '@mdi/js'
 
 import BotonPdf from '@/components/BotonPdf.vue'
 import Esqueleto from '@/components/Esqueleto.vue'
@@ -11,6 +22,7 @@ import GastoHoja from '@/components/GastoHoja.vue'
 import GraficaBarras from '@/components/GraficaBarras.vue'
 import GraficaSerie from '@/components/GraficaSerie.vue'
 import Icono from '@/components/Icono.vue'
+import Pestanas from '@/components/Pestanas.vue'
 import Vacio from '@/components/Vacio.vue'
 import { useToast } from '@/composables/useToast.js'
 import { CATEGORIA_GASTO, CATEGORIAS_GASTO, corto, cuando, dia, FORMA_PAGO, hoyISO, mensajeError, pesos, ROLES } from '@/lib/formato.js'
@@ -23,9 +35,9 @@ const router = useRouter()
 const avisos = useToast()
 
 const VISTAS = [
-  { valor: 'ingresos', texto: 'Ingresos' },
-  { valor: 'gastos', texto: 'Gastos' },
-  { valor: 'auditoria', texto: 'Auditoría' },
+  { valor: 'ingresos', texto: 'Ingresos', icono: mdiCashPlus },
+  { valor: 'gastos', texto: 'Gastos', icono: mdiCashMinus },
+  { valor: 'auditoria', texto: 'Auditoría', icono: mdiClipboardSearchOutline },
 ]
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 function periodoDe(clave) {
@@ -49,7 +61,7 @@ const vista = computed(() => (VISTAS.some((v) => v.valor === ruta.query.vista) ?
 const periodo = computed(() =>
   ruta.query.periodo === 'rango' || PERIODOS.some((p) => p.valor === ruta.query.periodo) ? ruta.query.periodo : 'mes',
 )
-const sucursal = computed(() => ruta.query.sucursal || '')
+const sucursal = computed(() => perfil.filtroSucursal)
 const rango = computed(() => {
   if (periodo.value !== 'rango') return periodoDe(periodo.value)
   const [d, h] = periodoDe('mes')
@@ -263,6 +275,12 @@ watch(buscar, () => {
 })
 watch([categoria, sinFolio], filtrar)
 watch(() => ruta.query, cargar)
+watch(sucursal, () => ruta.name === 'finanzas' && filtrar())
+// Tocar una sucursal en la tabla la elige para toda la app.
+function elegirSucursal(id) {
+  perfil.elegir(id)
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
 onMounted(async () => {
   await perfil.cargar().catch(() => {})
   cargar()
@@ -277,16 +295,14 @@ const sinDatos = computed(() =>
 
 <template>
   <div class="contenedor pt-8">
-    <p class="etiqueta etiqueta-vino mb-3">Finanzas · {{ perfil.veTodas ? 'Seis sucursales' : corto(perfil.miSucursal?.nombre) }}</p>
+    <p class="etiqueta etiqueta-vino mb-3">Finanzas · {{ perfil.veTodas ? (perfil.sucursalVista ? corto(perfil.sucursalVista.nombre) : 'Todas las sucursales') : corto(perfil.miSucursal?.nombre) }}</p>
     <h1 class="titulo-pagina">Lo que entra. <em>Lo que sale.</em></h1>
     <p class="subtitulo mt-3 max-w-2xl">
       Los ingresos llegan solos de Kairos cada noche. Los gastos se registran aquí, cosa por cosa, y se exportan a contabilidad con un archivo.
     </p>
 
     <div class="mt-7 space-y-3">
-      <div class="sin-scroll -mx-4 flex gap-2 overflow-x-auto px-4">
-        <button v-for="v in VISTAS" :key="v.valor" class="chip" :aria-pressed="vista === v.valor" @click="cambiar({ vista: v.valor, pagina: undefined })">{{ v.texto }}</button>
-      </div>
+      <Pestanas :model-value="vista" :opciones="VISTAS" @update:model-value="(v) => cambiar({ vista: v, pagina: undefined })" />
       <!-- Periodo: lo que se ve en pantalla es exactamente lo que trae el PDF. -->
       <section class="tarjeta p-4 sm:p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -303,7 +319,7 @@ const sinDatos = computed(() =>
           </button>
           <span v-if="periodo === 'rango'" class="chip" aria-pressed="true">Fechas a la medida</span>
         </div>
-        <div class="mt-3 grid gap-2" :class="perfil.veTodas ? 'sm:grid-cols-[1fr_1fr_1.2fr]' : 'grid-cols-2 sm:max-w-md'">
+        <div class="mt-3 grid grid-cols-2 gap-2 sm:max-w-md">
           <label class="text-[13px] font-semibold text-[var(--texto-2)]">
             Desde
             <input type="date" class="campo mt-1" :value="rango[0]" :max="rango[1]" @change="fijarFechas($event.target.value, rango[1])" />
@@ -311,13 +327,6 @@ const sinDatos = computed(() =>
           <label class="text-[13px] font-semibold text-[var(--texto-2)]">
             Hasta
             <input type="date" class="campo mt-1" :value="rango[1]" :min="rango[0]" :max="hoyISO()" @change="fijarFechas(rango[0], $event.target.value)" />
-          </label>
-          <label v-if="perfil.veTodas" class="text-[13px] font-semibold text-[var(--texto-2)]">
-            Sucursal
-            <select class="campo mt-1" :value="sucursal" @change="cambiar({ sucursal: $event.target.value || undefined, pagina: undefined })">
-              <option value="">Todas las sucursales</option>
-              <option v-for="s in perfil.sucursales" :key="s.id" :value="s.id">{{ s.nombre }}</option>
-            </select>
           </label>
         </div>
       </section>
@@ -364,13 +373,42 @@ const sinDatos = computed(() =>
         </section>
       </div>
 
-      <section v-if="resumen.sucursales.length > 1" class="tarjeta mt-4 overflow-x-auto">
+      <!-- Celular: una tarjeta por sucursal; tocarla la elige arriba -->
+      <div v-if="resumen.sucursales.length > 1" class="mt-4 grid gap-3 md:hidden">
+        <div v-for="s in resumen.sucursales" :key="s.sucursal_id" class="tarjeta p-4">
+          <button class="flex w-full items-baseline justify-between gap-3 text-left" @click="elegirSucursal(s.sucursal_id)">
+            <span class="text-[17px] font-bold">{{ corto(s.nombre) }}</span>
+            <span class="text-[17px] font-bold tabular-nums">{{ pesos(s.ingresos, true) }}</span>
+          </button>
+          <dl class="mt-2 grid grid-cols-3 gap-x-3 gap-y-1.5 text-[12.5px]">
+            <div><dt class="text-[var(--texto-3)]">Rentas</dt><dd class="font-semibold tabular-nums">{{ s.rentas }}</dd></div>
+            <div><dt class="text-[var(--texto-3)]">Gastos</dt><dd class="font-semibold text-[var(--vino-texto)] tabular-nums">{{ pesos(s.gastos, true) }}</dd></div>
+            <div><dt class="text-[var(--texto-3)]">Utilidad</dt><dd class="font-semibold tabular-nums">{{ pesos(s.utilidad, true) }}</dd></div>
+          </dl>
+          <div class="divisor mt-3 flex items-center justify-between gap-3 pt-3 text-[12.5px]">
+            <span v-if="leyendo[s.clave]" class="text-[var(--texto-2)]">● Leyendo Kairos…</span>
+            <span v-else-if="s.ultimo_error" class="text-[var(--falla)]">● Kairos sin leer</span>
+            <span v-else-if="s.ultimo_ok" class="text-[var(--bien)]">● Kairos {{ cuando(s.ultimo_ok) }}</span>
+            <span v-else class="text-[var(--texto-3)]">● Kairos pendiente</span>
+            <button
+              v-if="perfil.veTodas"
+              class="boton boton-suave boton-chico !px-2.5 whitespace-nowrap"
+              :disabled="leyendo[s.clave]"
+              :aria-label="`Actualizar ${corto(s.nombre)} desde Kairos`"
+              @click="actualizar(s)"
+            >
+              <Icono :path="mdiRefresh" :size="16" :class="leyendo[s.clave] ? 'animate-spin' : ''" /> Actualizar
+            </button>
+          </div>
+        </div>
+      </div>
+      <section v-if="resumen.sucursales.length > 1" class="tarjeta mt-4 hidden overflow-x-auto md:block">
         <table class="tabla-fin w-full min-w-[820px]">
           <thead>
             <tr><th class="izq">Sucursal</th><th>Rentas</th><th>Cuartos</th><th>Room service</th><th>Extras</th><th>Ingresos</th><th>Gastos</th><th>Utilidad</th><th class="izq">Kairos</th></tr>
           </thead>
           <tbody>
-            <tr v-for="s in resumen.sucursales" :key="s.sucursal_id" class="cursor-pointer" @click="cambiar({ sucursal: s.sucursal_id })">
+            <tr v-for="s in resumen.sucursales" :key="s.sucursal_id" class="cursor-pointer" @click="elegirSucursal(s.sucursal_id)">
               <td class="izq font-semibold">{{ corto(s.nombre) }}</td>
               <td>{{ s.rentas }}</td>
               <td>{{ pesos(s.habitaciones, true) }}</td>
@@ -536,7 +574,17 @@ const sinDatos = computed(() =>
       <template v-else>
         <section class="tarjeta mt-4 overflow-x-auto p-5">
           <p class="etiqueta etiqueta-vino mb-3">Quién gasta más</p>
-          <table class="tabla-fin w-full min-w-[560px]">
+          <!-- Celular: una fila por persona, sin deslizar de lado -->
+          <ul class="divide-y divide-[var(--linea)] md:hidden">
+            <li v-for="p in analisis.por_persona" :key="p.capturo_nombre + p.sucursal_nombre" class="py-3 first:pt-0 last:pb-0">
+              <div class="flex items-baseline justify-between gap-3">
+                <strong class="min-w-0 truncate">{{ p.capturo_nombre }}</strong>
+                <strong class="shrink-0 tabular-nums">{{ pesos(p.total) }}</strong>
+              </div>
+              <p class="text-[12.5px] text-[var(--texto-3)]">{{ ROLES[p.capturo_rol] }} · {{ corto(p.sucursal_nombre) }} · {{ p.gastos }} gastos · más en {{ CATEGORIA_GASTO[p.categoria_mayor] }}</p>
+            </li>
+          </ul>
+          <table class="tabla-fin hidden w-full min-w-[560px] md:table">
             <thead><tr><th class="izq">Persona</th><th class="izq">Sucursal</th><th>Gastos</th><th>Total</th><th class="izq">Gasta más en</th></tr></thead>
             <tbody>
               <tr v-for="p in analisis.por_persona" :key="p.capturo_nombre + p.sucursal_nombre">
@@ -562,7 +610,21 @@ const sinDatos = computed(() =>
         <section class="tarjeta mt-4 overflow-x-auto p-5">
           <p class="etiqueta etiqueta-vino mb-1">Precio por artículo</p>
           <p class="mb-3 text-[12.5px] text-[var(--texto-3)]">El mismo artículo comprado a precios muy distintos se marca en rojo.</p>
-          <table class="tabla-fin w-full min-w-[640px]">
+          <ul class="divide-y divide-[var(--linea)] md:hidden">
+            <li v-for="a in analisis.por_articulo" :key="a.articulo + a.unidad" class="py-3 first:pt-0 last:pb-0">
+              <div class="flex items-baseline justify-between gap-3">
+                <strong class="min-w-0">{{ a.articulo }}</strong>
+                <strong class="shrink-0 tabular-nums">{{ pesos(a.precio_promedio) }}/{{ a.unidad }}</strong>
+              </div>
+              <p class="text-[12.5px] text-[var(--texto-3)]">
+                {{ CATEGORIA_GASTO[a.categoria] }} · {{ a.veces }} veces · {{ Number(a.cantidad).toLocaleString('es-MX') }} {{ a.unidad }} · {{ pesos(a.total) }}
+              </p>
+              <p class="text-[12.5px]" :class="Number(a.precio_maximo) > Number(a.precio_minimo) * 1.3 ? 'font-semibold text-[var(--falla)]' : 'text-[var(--texto-2)]'">
+                De {{ pesos(a.precio_minimo) }} a {{ pesos(a.precio_maximo) }} · {{ a.sucursales.map(corto).join(', ') }}
+              </p>
+            </li>
+          </ul>
+          <table class="tabla-fin hidden w-full min-w-[640px] md:table">
             <thead><tr><th class="izq">Artículo</th><th>Veces</th><th>Cantidad</th><th>Total</th><th>Promedio</th><th>Mín · Máx</th><th class="izq">Dónde</th></tr></thead>
             <tbody>
               <tr v-for="a in analisis.por_articulo" :key="a.articulo + a.unidad">

@@ -27,7 +27,7 @@ const nuevaPartida = (categoria = '') => ({ descripcion: '', cantidad: 1, unidad
 
 const g = props.gasto
 const form = reactive({
-  sucursal_id: g?.sucursal_id ?? props.folio?.sucursal_id ?? perfil.miSucursal?.id ?? '',
+  sucursal_id: g?.sucursal_id ?? props.folio?.sucursal_id ?? perfil.miSucursal?.id ?? perfil.sucursalVista?.id ?? '',
   fecha: g?.fecha ?? hoyISO(),
   categoria: g?.categoria ?? (props.folio ? 'mantenimiento' : ''),
   concepto: g?.concepto ?? (props.folio ? `${props.folio.titulo} · ${props.folio.folio}` : ''),

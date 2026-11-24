@@ -2,11 +2,13 @@
 // Ajustes de administración: reglas por sucursal, cuartos con lo que tiene cada
 // uno (áreas especiales y equipo del catálogo), el catálogo de equipo y el personal.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { mdiPencilOutline, mdiPlus } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiBedKingOutline, mdiPencilOutline, mdiPlus, mdiSofaOutline } from '@mdi/js'
 
 import Esqueleto from '@/components/Esqueleto.vue'
 import Hoja from '@/components/Hoja.vue'
 import Icono from '@/components/Icono.vue'
+import Pestanas from '@/components/Pestanas.vue'
+import SelectorSucursal from '@/components/SelectorSucursal.vue'
 import { useToast } from '@/composables/useToast.js'
 import { AMENIDADES, corto, mensajeError, ROLES } from '@/lib/formato.js'
 import * as picasso from '@/services/picasso.js'
@@ -16,7 +18,13 @@ const perfil = usePerfilStore()
 const avisos = useToast()
 
 const pestana = ref('cuartos')
-const sucursalId = ref(null)
+// La sucursal de «Estás viendo»; aquí siempre una (con «Todas», la primera).
+const sucursalId = computed(() => perfil.sucursalVista?.id ?? perfil.sucursales[0]?.id ?? null)
+const PESTANAS = [
+  { valor: 'cuartos', texto: 'Cuartos', icono: mdiBedKingOutline },
+  { valor: 'equipo', texto: 'Catálogo de equipo', icono: mdiSofaOutline },
+  { valor: 'personal', texto: 'Personal', icono: mdiAccountGroupOutline },
+]
 const cuartos = ref([])
 const catalogo = ref([])
 const gente = ref([])
@@ -37,14 +45,17 @@ const categorias = computed(() => {
 
 onMounted(async () => {
   await perfil.cargar(true)
-  sucursalId.value = perfil.sucursales[0]?.id ?? null
   const [c, g] = await Promise.all([picasso.equipos().catch(() => []), picasso.personal().catch(() => [])])
   catalogo.value = c
   gente.value = g
 })
-watch(sucursalId, async (id) => {
-  if (id) cuartos.value = await picasso.habitaciones(id, true)
-})
+watch(
+  sucursalId,
+  async (id) => {
+    if (id) cuartos.value = await picasso.habitaciones(id, true)
+  },
+  { immediate: true },
+)
 
 async function guardarSucursal(cambios) {
   try {
@@ -145,19 +156,13 @@ const nombreSucursal = (id) => perfil.sucursal(id)?.nombre ?? 'Todas'
   <div class="contenedor max-w-5xl pt-8">
     <p class="seccion mb-3">Administración</p>
     <h1 class="titulo-pagina">Cuartos, equipo <em>y personal.</em></h1>
-    <div class="sin-scroll -mx-[18px] mt-6 flex gap-2 overflow-x-auto px-[18px]">
-      <button class="chip shrink-0" :aria-pressed="pestana === 'cuartos'" @click="pestana = 'cuartos'">Cuartos</button>
-      <button class="chip shrink-0" :aria-pressed="pestana === 'equipo'" @click="pestana = 'equipo'">Catálogo de equipo</button>
-      <button class="chip shrink-0" :aria-pressed="pestana === 'personal'" @click="pestana = 'personal'">Personal</button>
-    </div>
+    <Pestanas v-model="pestana" class="mt-6" :opciones="PESTANAS" />
 
     <Esqueleto v-if="!perfil.sucursales.length" tipo="lista" :n="5" />
 
     <!-- Cuartos -->
     <template v-else-if="pestana === 'cuartos'">
-      <div class="sin-scroll -mx-[18px] mt-5 flex gap-2 overflow-x-auto px-[18px]">
-        <button v-for="s in perfil.sucursales" :key="s.id" class="chip shrink-0" :aria-pressed="sucursalId === s.id" @click="sucursalId = s.id">{{ corto(s.nombre) }}</button>
-      </div>
+      <SelectorSucursal class="mt-5" :todas="false" />
 
       <section v-if="sucursal" class="tarjeta mt-4 grid gap-4 p-5 md:grid-cols-3">
         <div>

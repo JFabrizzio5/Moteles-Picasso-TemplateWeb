@@ -123,8 +123,13 @@ class ReporteService:
             sucursales=filas,
         )
 
-    async def indicadores(self, actor: Actor, p: Periodo) -> Indicadores:
+    async def indicadores(
+        self, actor: Actor, p: Periodo, solo_sucursal: int | None = None
+    ) -> Indicadores:
+        """Indicadores del periodo; `solo_sucursal` acota a una (quien ve todas)."""
         filas = await self._filas(actor, p)
+        if solo_sucursal is not None and actor.ve_todas:
+            filas = [f for f in filas if f.sucursal_id == solo_sucursal]
         visibles = {f.sucursal_id for f in filas}
         inicio, fin = rango_utc(p.desde, p.hasta)
         conteo: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
@@ -200,7 +205,7 @@ class ReporteService:
             ),
             key=lambda r: -r.veces,
         )
-        sucursal_id = actor.sucursal_id if not actor.ve_todas else None
+        sucursal_id = actor.sucursal_id if not actor.ve_todas else solo_sucursal
         frecuentes = [
             {"codigo": c, "titulo": t, "veces": n}
             for c, t, n in await self.repo.fallas_por_punto(inicio, fin, sucursal_id)

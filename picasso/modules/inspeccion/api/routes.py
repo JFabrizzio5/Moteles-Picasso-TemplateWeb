@@ -398,7 +398,8 @@ async def panel(
 async def indicadores(
     desde: date | None = Query(None),
     hasta: date | None = Query(None),
+    sucursal_id: int | None = Query(None, description="Solo esta sucursal (quien ve todas)"),
     actor: Actor = Depends(get_actor),
     service: ReporteService = Depends(reportes),
 ) -> Indicadores:
-    return await service.indicadores(_sin_ama(actor), periodo(desde, hasta))
+    return await service.indicadores(_sin_ama(actor), periodo(desde, hasta), sucursal_id)
